@@ -14,7 +14,7 @@ sdk = os.environ['AGIT_SDK']
 subprocess.run([sdk + '/node_modules/.bin/esbuild', str(here / 'ai.src.js'), '--bundle', '--minify', '--format=iife', '--platform=browser', '--target=safari16', '--legal-comments=eof', '--log-level=warning', '--outfile=' + str(out / 'ai.js')], check=True, env={**os.environ, 'NODE_PATH': sdk + '/node_modules'})
 
 s = re.sub(r'<meta name="claude:search"[^>]*>\n', '', s)
-once('<link href="https://cdn.jsdelivr.net/npm/galmuri@2.40.3/dist/galmuri.css" rel="stylesheet">', '''<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' data: blob: https://api.anthropic.com; object-src 'none'; base-uri 'none'; form-action 'none'">
+once('<link href="https://cdn.jsdelivr.net/npm/galmuri@2.40.3/dist/galmuri.css" rel="stylesheet">', '''<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' data: blob: https://api.anthropic.com https://generativelanguage.googleapis.com; object-src 'none'; base-uri 'none'; form-action 'none'">
 <meta name="robots" content="noindex">
 <meta name="description" content="하루 카드 한 장으로 불을 붙이는 겨울 습관 게임">
 <meta name="theme-color" content="#2b4a6f">
@@ -87,13 +87,50 @@ const load = () => lib ??= new Promise((ok, no) => {
   s.src = 'ai.js'; s.onload = () => ok(window.agitAI); s.onerror = () => { lib = null; no({ code: 'offline' }); };
   document.head.append(s);
 });
+// 무료 솔이: 구글 Gemini API. 결제를 연결하지 않은 키는 한도를 넘으면 멈출 뿐 요금이 없다.
+const G = 'https://generativelanguage.googleapis.com/v1beta/';
+const gem = async (key, path, body) => {
+  let r;
+  try { r = await fetch(G + path, { method: body ? 'POST' : 'GET', headers: { 'x-goog-api-key': key, ...(body ? { 'content-type': 'application/json' } : {}) }, body: body && JSON.stringify(body), signal: AbortSignal.timeout(45000) }); }
+  catch (e) { throw { code: e?.name === 'TimeoutError' ? 'busy' : 'offline' }; }
+  if (r.ok) return r.json();
+  const t = await r.text();
+  throw { code: /API_KEY|PERMISSION_DENIED|UNAUTHENTICATED/.test(t) ? 'bad_key' : r.status === 429 ? 'free_limit' : r.status === 404 || r.status >= 500 ? 'busy' : /location is not supported/i.test(t) ? 'region' : 'failed' };
+};
+const str = { type: 'string' };
+const gemini = {
+  // 키로 쓸 수 있는 모델 중 가벼운 것부터 셋을 고른다. 목록 읽기는 답변 한도를 쓰지 않는다.
+  async check(key) {
+    const o = await gem(key, 'models?pageSize=1000');
+    const a = (o.models || []).filter(m => m.supportedGenerationMethods?.includes('generateContent')).map(m => m.name.replace('models/', '').match(/^gemini-(\d+(?:\.\d+)?)-flash(-lite)?$/)).filter(Boolean);
+    a.sort((x, y) => !!y[2] - !!x[2] || y[1] - x[1]);
+    return a.length ? a.slice(0, 3).map(m => m[0]) : ['gemini-flash-lite-latest'];
+  },
+  async json(c, prompt, { images = [], kind = 'talk' } = {}) {
+    const parts = [];
+    for (const b of images) parts.push({ inlineData: { mimeType: b.type, data: await new Promise((ok, no) => { const r = new FileReader; r.onload = () => ok(r.result.split(',')[1]); r.onerror = no; r.readAsDataURL(b); }) } });
+    parts.push({ text: prompt });
+    const properties = kind === 'meal' ? { foods: { type: 'array', items: str }, groups: { type: 'array', items: { type: 'string', enum: ['p', 'v', 'c'] } }, say: str } : { say: str };
+    const body = { contents: [{ role: 'user', parts }], generationConfig: { maxOutputTokens: 4000, responseMimeType: 'application/json', responseJsonSchema: { type: 'object', properties, required: Object.keys(properties) } } };
+    let err;
+    for (const m of c.models) try {
+      const r = await gem(c.key, 'models/' + m + ':generateContent', body), d = r.candidates?.[0];
+      if (d?.finishReason !== 'STOP') throw { code: 'failed' };
+      return JSON.parse(d.content.parts.filter(p => p.text && !p.thought).map(p => p.text).join(''));
+    } catch (e) { err = e?.code ? e : { code: 'failed' }; if (!['free_limit', 'busy'].includes(err.code)) break; }
+    throw err;
+  },
+};
 const sample = {
   limits: async () => ({ images: { maxCount: 1 } }),
-  async json(prompt, opt) { const c = conf(); if (!c) throw { code: 'bad_key' }; return (await load()).json(c.key, c.model, prompt, opt); },
+  async json(prompt, opt) { const c = conf(); if (!c) throw { code: 'bad_key' }; return c.model === 'gemini' ? gemini.json(c, prompt, opt) : (await load()).json(c.key, c.model, prompt, opt); },
 };
 window.agit.ai = {
   model: () => conf()?.model || '',
-  async connect(key, model) { await (await load()).check(key, model); localStorage.setItem(AK, JSON.stringify({ key, model })); },
+  async connect(key, model) {
+    const models = model === 'gemini' ? await gemini.check(key) : await (await load()).check(key, model);
+    localStorage.setItem(AK, JSON.stringify({ key, model, models }));
+  },
   off() { localStorage.removeItem(AK); },
 };
 window.claude = { use: async n => n === 'assets' ? await open.then(() => photos, () => null) : n === 'sample' && conf() ? sample : null };
