@@ -45,7 +45,25 @@ window.agit = {
     return BLANK;
   },
 };
-window.claude = { use: async n => n === 'assets' && await open.then(() => true, () => false) ? photos : null };
+// 진짜 AI 연결. 키를 넣기 전에는 아무것도 보내지 않는다.
+const AK = 'winter-agit-ai';
+const conf = () => { try { const o = JSON.parse(localStorage.getItem(AK)); return o?.key && o?.model ? o : null; } catch { return null; } };
+let lib;
+const load = () => lib ??= new Promise((ok, no) => {
+  const s = document.createElement('script');
+  s.src = 'ai.js'; s.onload = () => ok(window.agitAI); s.onerror = () => { lib = null; no({ code: 'offline' }); };
+  document.head.append(s);
+});
+const sample = {
+  limits: async () => ({ images: { maxCount: 1 } }),
+  async json(prompt, opt) { const c = conf(); if (!c) throw { code: 'bad_key' }; return (await load()).json(c.key, c.model, prompt, opt); },
+};
+window.agit.ai = {
+  model: () => conf()?.model || '',
+  async connect(key, model) { await (await load()).check(key, model); localStorage.setItem(AK, JSON.stringify({ key, model })); },
+  off() { localStorage.removeItem(AK); },
+};
+window.claude = { use: async n => n === 'assets' ? await open.then(() => photos, () => null) : n === 'sample' && conf() ? sample : null };
 
 const ios = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 const installed = navigator.standalone === true || matchMedia('(display-mode: standalone)').matches;
