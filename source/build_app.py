@@ -1,0 +1,136 @@
+"""겨울 아지트 아티팩트(index.html)를 아이폰 홈 화면용 웹앱 폴더로 만든다."""
+import re, hashlib, pathlib, subprocess, os
+here = pathlib.Path(__file__).parent
+out = here.parent / 'winter-agit-app'
+s = (here / 'index.html').read_text()
+
+def once(a, b):
+    global s
+    assert s.count(a) == 1, (s.count(a), a)
+    s = s.replace(a, b)
+
+# SDK는 `npm i @anthropic-ai/sdk esbuild` 한 폴더를 AGIT_SDK로 알려준다.
+sdk = os.environ['AGIT_SDK']
+subprocess.run([sdk + '/node_modules/.bin/esbuild', str(here / 'ai.src.js'), '--bundle', '--minify', '--format=iife', '--platform=browser', '--target=safari16', '--legal-comments=eof', '--log-level=warning', '--outfile=' + str(out / 'ai.js')], check=True, env={**os.environ, 'NODE_PATH': sdk + '/node_modules'})
+
+s = re.sub(r'<meta name="claude:search"[^>]*>\n', '', s)
+once('<link href="https://cdn.jsdelivr.net/npm/galmuri@2.40.3/dist/galmuri.css" rel="stylesheet">', '''<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' data: blob: https://api.anthropic.com; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta name="robots" content="noindex">
+<meta name="description" content="하루 카드 한 장으로 불을 붙이는 겨울 습관 게임">
+<meta name="theme-color" content="#2b4a6f">
+<meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="겨울 아지트"><meta name="apple-mobile-web-app-status-bar-style" content="default">
+<link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="icons/180.png"><link rel="icon" href="icons/192.png">''')
+once('<style>\n', '''<style>
+@font-face{font-family:Galmuri11;font-weight:400;font-display:swap;src:url(fonts/Galmuri11.woff2) format("woff2")}
+@font-face{font-family:Galmuri11;font-weight:700;font-display:swap;src:url(fonts/Galmuri11-Bold.woff2) format("woff2")}
+#install{position:fixed;inset:0;z-index:9;overflow:auto;background:var(--bg);padding:24px 20px;display:grid;place-items:center}
+#install div{background:var(--paper);padding:26px 24px;max-width:420px;box-shadow:inset 0 0 0 4px var(--wood),inset 0 0 0 6px #a85a22,-4px 0 var(--edge),4px 0 var(--edge),0 -4px var(--edge),0 4px var(--edge)}
+#install img{display:block;width:96px;height:96px;margin:0 auto 14px;image-rendering:pixelated}#install ol{padding-left:24px}#install li{margin:8px 0}
+''')
+once('<script>\n{\n', '<script src="app.js"></script>\n<script>\n{\n')
+(out / 'index.html').write_text(s)
+
+(out / 'app.js').write_text('''// 웹앱에서만 쓰는 부분: 사진을 휴대폰 안(IndexedDB)에 저장하고, 설치 안내와 오프라인을 맡는다.
+{
+const open = new Promise((ok, no) => {
+  const q = indexedDB.open('winter-agit', 1);
+  q.onupgradeneeded = () => q.result.createObjectStore('photos');
+  q.onsuccess = () => ok(q.result);
+  q.onerror = () => no(q.error);
+});
+open.catch(() => {});
+const run = async (mode, f) => {
+  const db = await open;
+  return new Promise((ok, no) => {
+    const t = db.transaction('photos', mode), r = f(t.objectStore('photos'));
+    t.oncomplete = () => ok(r.result);
+    t.onerror = t.onabort = () => no({ code: t.error?.name === 'QuotaExceededError' ? 'quota_or_state' : 'store_unavailable' });
+  });
+};
+const urls = new Map, BLANK = 'data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==';
+// 사파리에서 안전하도록 Blob 대신 바이트로 저장한다.
+const photos = {
+  async upload(b) {
+    const id = 'p' + Date.now().toString(36) + Math.random().toString(36).slice(2, 10);
+    const buf = await b.arrayBuffer();
+    await run('readwrite', s => s.put({ buf, type: b.type }, id));
+    urls.set(id, URL.createObjectURL(b));
+    return { id };
+  },
+  async delete(id) {
+    await run('readwrite', s => s.delete(id));
+    if (urls.get(id)) URL.revokeObjectURL(urls.get(id));
+    urls.delete(id);
+    return { deleted: true };
+  },
+};
+window.agit = {
+  photo(id) {
+    if (urls.has(id)) return urls.get(id) || BLANK;
+    urls.set(id, '');
+    run('readonly', s => s.get(id)).then(o => {
+      if (!o) return;
+      const u = URL.createObjectURL(new Blob([o.buf], { type: o.type }));
+      urls.set(id, u);
+      document.querySelectorAll('[data-big]').forEach(b => { const i = b.querySelector('img'); if (b.dataset.photo === id) i.src = u; });
+    }).catch(() => urls.delete(id));
+    return BLANK;
+  },
+};
+// 진짜 AI 연결. 키를 넣기 전에는 아무것도 보내지 않는다.
+const AK = 'winter-agit-ai';
+const conf = () => { try { const o = JSON.parse(localStorage.getItem(AK)); return o?.key && o?.model ? o : null; } catch { return null; } };
+let lib;
+const load = () => lib ??= new Promise((ok, no) => {
+  const s = document.createElement('script');
+  s.src = 'ai.js'; s.onload = () => ok(window.agitAI); s.onerror = () => { lib = null; no({ code: 'offline' }); };
+  document.head.append(s);
+});
+const sample = {
+  limits: async () => ({ images: { maxCount: 1 } }),
+  async json(prompt, opt) { const c = conf(); if (!c) throw { code: 'bad_key' }; return (await load()).json(c.key, c.model, prompt, opt); },
+};
+window.agit.ai = {
+  model: () => conf()?.model || '',
+  async connect(key, model) { await (await load()).check(key, model); localStorage.setItem(AK, JSON.stringify({ key, model })); },
+  off() { localStorage.removeItem(AK); },
+};
+window.claude = { use: async n => n === 'assets' ? await open.then(() => photos, () => null) : n === 'sample' && conf() ? sample : null };
+
+const ios = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+const installed = navigator.standalone === true || matchMedia('(display-mode: standalone)').matches;
+if (installed) navigator.storage?.persist?.().catch(() => {});
+if (ios && !installed) {
+  const el = document.createElement('section');
+  el.id = 'install';
+  el.innerHTML = `<div><img src="icons/192.png" alt=""><h1>홈 화면에 추가해요</h1><ol><li>사파리에서 <b>공유</b> 버튼을 눌러요. 안 보이면 점 세 개 메뉴 안에 있어요.</li><li><b>홈 화면에 추가</b>를 눌러요.</li><li>홈 화면에 생긴 아이콘으로 열어요.</li></ol><p class="dim">여기 사파리에서 남긴 기록은 홈 화면 앱으로 넘어가지 않아요. 꼭 아이콘으로 열어서 시작하세요.</p></div>`;
+  document.querySelector('main').hidden = true;
+  document.body.append(el);
+  window.agit.wait = true;
+}
+if ('serviceWorker' in navigator) addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
+}
+''')
+(out / 'manifest.webmanifest').write_text('''{
+  "name": "겨울 아지트", "short_name": "겨울 아지트", "lang": "ko", "description": "하루 카드 한 장으로 불을 붙이는 겨울 습관 게임",
+  "id": "./", "start_url": "./", "scope": "./", "display": "standalone", "background_color": "#2b4a6f", "theme_color": "#2b4a6f",
+  "icons": [
+    {"src": "icons/192.png", "sizes": "192x192", "type": "image/png"},
+    {"src": "icons/512.png", "sizes": "512x512", "type": "image/png", "purpose": "any"},
+    {"src": "icons/512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable"}
+  ]
+}
+''')
+files = ['index.html', 'app.js', 'ai.js', 'manifest.webmanifest', 'fonts/Galmuri11.woff2', 'fonts/Galmuri11-Bold.woff2', 'icons/180.png', 'icons/192.png', 'icons/512.png']
+ver = hashlib.sha256(b''.join((out / f).read_bytes() for f in files if (out / f).exists())).hexdigest()[:12]
+(out / 'sw.js').write_text(f'''// 앱 파일을 통째로 보관해 인터넷 없이도 연다. 새 버전은 다음에 열 때 적용된다.
+const NAME = 'agit-{ver}', FILES = ['./', {', '.join(repr(f) for f in files[1:])}];
+self.addEventListener('install', e => e.waitUntil(caches.open(NAME).then(c => c.addAll(FILES.map(f => new Request(f, {{ cache: 'reload' }})))).then(() => self.skipWaiting())));
+self.addEventListener('activate', e => e.waitUntil(caches.keys().then(k => Promise.all(k.filter(n => n.startsWith('agit-') && n !== NAME).map(n => caches.delete(n)))).then(() => self.clients.claim())));
+self.addEventListener('fetch', e => {{
+  if (e.request.method !== 'GET' || new URL(e.request.url).origin !== location.origin) return;
+  e.respondWith(caches.open(NAME).then(c => c.match(e.request.mode === 'navigate' ? './' : e.request, {{ ignoreSearch: true }})).then(r => r || fetch(e.request)));
+}});
+''')
+print('built', ver)
