@@ -73,11 +73,12 @@ const gemini = {
     a.sort((x, y) => !!y[2] - !!x[2] || y[1] - x[1]);
     return a.length ? a.slice(0, 3).map(m => m[0]) : ['gemini-flash-lite-latest'];
   },
-  async json(c, prompt, { images = [], kind = 'talk' } = {}) {
+  async json(c, prompt, { images = [] } = {}) {
     const parts = [];
     for (const b of images) parts.push({ inlineData: { mimeType: b.type, data: await new Promise((ok, no) => { const r = new FileReader; r.onload = () => ok(r.result.split(',')[1]); r.onerror = no; r.readAsDataURL(b); }) } });
     parts.push({ text: prompt });
-    const properties = kind === 'meal' ? { foods: { type: 'array', items: str }, groups: { type: 'array', items: { type: 'string', enum: ['p', 'v', 'c'] } }, say: str } : { say: str };
+    const log = { day: { type: 'integer' }, kind: { type: 'string', enum: ['아침', '점심', '저녁', '간식'] }, text: str, kcal: { type: 'number' }, protein: { type: 'number' }, replace: { type: 'integer' } };
+    const properties = { say: str, logs: { type: 'array', items: { type: 'object', properties: log, required: Object.keys(log) } } };
     const body = { contents: [{ role: 'user', parts }], generationConfig: { maxOutputTokens: 4000, responseMimeType: 'application/json', responseJsonSchema: { type: 'object', properties, required: Object.keys(properties) } } };
     let err;
     for (const m of c.models) try {

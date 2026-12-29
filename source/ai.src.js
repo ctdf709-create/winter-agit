@@ -2,8 +2,7 @@
 import Anthropic from '@anthropic-ai/sdk';
 const S = { type: 'string' }, obj = p => ({ type: 'object', properties: p, required: Object.keys(p), additionalProperties: false });
 const SCHEMA = {
-  meal: obj({ foods: { type: 'array', items: S }, groups: { type: 'array', items: { type: 'string', enum: ['p', 'v', 'c'] } }, say: S }),
-  talk: obj({ say: S }),
+  chat: obj({ say: S, logs: { type: 'array', items: obj({ day: { type: 'integer' }, kind: { type: 'string', enum: ['아침', '점심', '저녁', '간식'] }, text: S, kcal: { type: 'number' }, protein: { type: 'number' }, replace: { type: 'integer' } }) } }),
 };
 const client = key => new Anthropic({ apiKey: key, dangerouslyAllowBrowser: true, maxRetries: 1, timeout: 45000 });
 const code = e => {
@@ -17,7 +16,7 @@ const b64 = b => new Promise((ok, no) => { const r = new FileReader; r.onload = 
 window.agitAI = {
   // 모델 정보만 읽어 키를 확인한다. 토큰을 쓰지 않아 요금이 없다.
   async check(key, model) { try { await client(key).models.retrieve(model); } catch (e) { throw { code: code(e) }; } },
-  async json(key, model, prompt, { images = [], kind = 'talk' } = {}) {
+  async json(key, model, prompt, { images = [], kind = 'chat' } = {}) {
     try {
       const content = [];
       for (const b of images) content.push({ type: 'image', source: { type: 'base64', media_type: b.type, data: await b64(b) } });
