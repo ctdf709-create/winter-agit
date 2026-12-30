@@ -2,7 +2,7 @@
 import Anthropic from '@anthropic-ai/sdk';
 const S = { type: 'string' }, obj = p => ({ type: 'object', properties: p, required: Object.keys(p), additionalProperties: false });
 const SCHEMA = {
-  chat: obj({ say: S, logs: { type: 'array', items: obj({ day: { type: 'integer' }, kind: { type: 'string', enum: ['아침', '점심', '저녁', '간식'] }, text: S, kcal: { type: 'number' }, protein: { type: 'number' }, replace: { type: 'integer' } }) } }),
+  chat: obj({ say: S, logs: { type: 'array', items: obj({ day: { type: 'integer' }, kind: { type: 'string', enum: ['아침', '점심', '저녁', '간식'] }, text: S, kcal: { type: 'number' }, protein: { type: 'number' }, replace: { type: 'integer' } }) }, body: { type: 'array', items: obj({ day: { type: 'integer' }, type: { type: 'string', enum: ['체중', '운동', '약'] }, value: { type: 'number' }, text: S }) } }),
 };
 const client = key => new Anthropic({ apiKey: key, dangerouslyAllowBrowser: true, maxRetries: 1, timeout: 45000 });
 const code = e => {
