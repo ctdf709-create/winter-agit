@@ -8,7 +8,8 @@ const client = key => new Anthropic({ apiKey: key, dangerouslyAllowBrowser: true
 const code = e => {
   if (e instanceof Anthropic.AuthenticationError || e instanceof Anthropic.PermissionDeniedError) return 'bad_key';
   if (e instanceof Anthropic.RateLimitError) return 'rate_limited';
-  if (e instanceof Anthropic.APIConnectionError) return 'offline';
+  if (e instanceof Anthropic.APIConnectionTimeoutError) return 'slow';
+  if (e instanceof Anthropic.APIConnectionError) return navigator.onLine === false ? 'offline' : 'cut';
   if (e instanceof Anthropic.APIError && /credit balance|billing/i.test(e.message)) return 'no_credit';
   return 'failed';
 };

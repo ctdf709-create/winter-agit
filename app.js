@@ -56,14 +56,19 @@ const load = () => lib ??= new Promise((ok, no) => {
 });
 // 무료 솔이: 구글 Gemini API. 결제를 연결하지 않은 키는 한도를 넘으면 멈출 뿐 요금이 없다.
 const G = 'https://generativelanguage.googleapis.com/v1beta/';
-const gem = async (key, path, body) => {
-  let r;
-  try { r = await fetch(G + path, { method: body ? 'POST' : 'GET', headers: { 'x-goog-api-key': key, ...(body ? { 'content-type': 'application/json' } : {}) }, body: body && JSON.stringify(body), signal: AbortSignal.timeout(45000) }); }
-  catch (e) { throw { code: e?.name === 'TimeoutError' ? 'busy' : 'offline' }; }
-  if (r.ok) return r.json();
-  const t = await r.text();
-  throw { code: /API_KEY|PERMISSION_DENIED|UNAUTHENTICATED/.test(t) ? 'bad_key' : r.status === 429 ? 'free_limit' : r.status === 404 || r.status >= 500 ? 'busy' : /location is not supported/i.test(t) ? 'region' : 'failed' };
+// 사파리는 시간 초과를 다른 오류로 알려주므로 직접 시간을 재서 구분한다.
+const gem = async (key, path, body, ms = 25000, ac = new AbortController) => {
+  let r, t, late = false;
+  const timer = setTimeout(() => { late = true; ac.abort(); }, ms);
+  try {
+    r = await fetch(G + path, { method: body ? 'POST' : 'GET', headers: { 'x-goog-api-key': key, ...(body ? { 'content-type': 'application/json' } : {}) }, body: body && JSON.stringify(body), signal: ac.signal });
+    t = await r.text();
+  } catch { throw { code: late ? 'slow' : navigator.onLine === false ? 'offline' : 'cut' }; }
+  finally { clearTimeout(timer); }
+  if (r.ok) try { return JSON.parse(t); } catch { throw { code: 'cut' }; }
+  throw { status: r.status, code: /API_KEY|PERMISSION_DENIED|UNAUTHENTICATED/.test(t) ? 'bad_key' : r.status === 429 ? 'free_limit' : r.status === 404 || r.status >= 500 ? 'busy' : /location is not supported/i.test(t) ? 'region' : 'failed' };
 };
+const shown = () => document.hidden ? new Promise(ok => document.addEventListener('visibilitychange', function f() { if (!document.hidden) { document.removeEventListener('visibilitychange', f); ok(); } })) : null;
 const str = { type: 'string' };
 const gemini = {
   // 똑똑한 것 둘을 먼저, 한도가 차면 가벼운 것 둘을 쓴다. 목록 읽기는 답변 한도를 쓰지 않는다.
@@ -84,15 +89,36 @@ const gemini = {
     const body = { contents: [{ role: 'user', parts }], generationConfig: { maxOutputTokens: 8192, responseMimeType: 'application/json', responseJsonSchema: { type: 'object', properties, required: Object.keys(properties) } } };
     // 예전에 연결한 휴대폰은 모델 목록을 한 번 새로 고른다.
     if (c.v !== 2) try { c = { ...c, models: await gemini.check(c.key), v: 2 }; if (conf()?.key === c.key) localStorage.setItem(AK, JSON.stringify(c)); } catch (e) { if (e?.code === 'bad_key') throw e; }
-    let err;
-    for (const m of c.models) try {
-      const r = await gem(c.key, 'models/' + m + ':generateContent', body), d = r.candidates?.[0];
+    // 오래 생각하지 않게 해서 답을 빨리 받는다. 이 설정을 모르는 모델이면 빼고 다시 묻는다.
+    const ask = async (m, ac) => {
+      const v = +m.match(/^gemini-(\d+(?:\.\d+)?)/)?.[1] || 0, think = v >= 3 ? { thinkingLevel: 'low' } : v >= 2.5 ? { thinkingBudget: 512 } : null;
+      const go = tc => gem(c.key, 'models/' + m + ':generateContent', tc ? { ...body, generationConfig: { ...body.generationConfig, thinkingConfig: tc } } : body, 40000, ac);
+      const r = await go(think).catch(e => { if (think && e.status === 400 && e.code === 'failed') return go(null); throw e; }), d = r.candidates?.[0];
       if (d?.finishReason !== 'STOP') throw { code: !d || d.finishReason === 'SAFETY' || d.finishReason === 'PROHIBITED_CONTENT' ? 'blocked' : 'failed' };
-      const out = JSON.parse(d.content.parts.filter(p => p.text && !p.thought).map(p => p.text).join(''));
-      window.agit.ai.last = m;
-      return out;
-    } catch (e) { err = e?.code ? e : { code: 'failed' }; if (['bad_key', 'blocked', 'offline', 'region'].includes(err.code)) break; }
-    throw err;
+      return JSON.parse(d.content.parts.filter(p => p.text && !p.thought).map(p => p.text).join(''));
+    };
+    // 12초 안에 답이 없으면 다음 모델에게도 묻고, 먼저 온 답을 쓴다.
+    return new Promise((ok, no) => {
+      const acs = [], end = f => { fin = true; clearTimeout(timer); acs.forEach(a => a.abort()); f(); };
+      let i = 0, live = 0, fin = false, timer;
+      const next = async () => {
+        clearTimeout(timer);
+        if (fin || i >= c.models.length) return;
+        const m = c.models[i++], ac = new AbortController;
+        acs.push(ac); live++;
+        await shown();
+        if (fin) return;
+        if (i < c.models.length) timer = setTimeout(next, 12000);
+        ask(m, ac).then(r => { if (!fin) end(() => { window.agit.ai.last = m; ok(r); }); }, e => {
+          live--;
+          if (fin) return;
+          const err = e?.code ? e : { code: 'failed' };
+          if (['bad_key', 'blocked', 'offline', 'region'].includes(err.code) || (!live && i >= c.models.length)) end(() => no(err));
+          else if (i < c.models.length) { clearTimeout(timer); timer = setTimeout(next, err.code === 'cut' ? 800 : 0); }
+        });
+      };
+      next();
+    });
   },
 };
 const sample = {
