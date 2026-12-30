@@ -66,12 +66,13 @@ const gem = async (key, path, body) => {
 };
 const str = { type: 'string' };
 const gemini = {
-  // 키로 쓸 수 있는 모델 중 가벼운 것부터 셋을 고른다. 목록 읽기는 답변 한도를 쓰지 않는다.
+  // 똑똑한 것 둘을 먼저, 한도가 차면 가벼운 것 둘을 쓴다. 목록 읽기는 답변 한도를 쓰지 않는다.
   async check(key) {
     const o = await gem(key, 'models?pageSize=1000');
     const a = (o.models || []).filter(m => m.supportedGenerationMethods?.includes('generateContent')).map(m => m.name.replace('models/', '').match(/^gemini-(\d+(?:\.\d+)?)-flash(-lite)?$/)).filter(Boolean);
-    a.sort((x, y) => !!y[2] - !!x[2] || y[1] - x[1]);
-    return a.length ? a.slice(0, 3).map(m => m[0]) : ['gemini-flash-lite-latest'];
+    a.sort((x, y) => y[1] - x[1]);
+    const top = lite => a.filter(m => !!m[2] === lite).slice(0, 2).map(m => m[0]), all = [...top(false), ...top(true)];
+    return all.length ? all : ['gemini-flash-latest', 'gemini-flash-lite-latest'];
   },
   async json(c, prompt, { images = [] } = {}) {
     const parts = [];
@@ -79,25 +80,29 @@ const gemini = {
     parts.push({ text: prompt });
     const log = { day: { type: 'integer' }, kind: { type: 'string', enum: ['아침', '점심', '저녁', '간식'] }, text: str, kcal: { type: 'number' }, protein: { type: 'number' }, replace: { type: 'integer' } };
     const properties = { say: str, logs: { type: 'array', items: { type: 'object', properties: log, required: Object.keys(log) } } };
-    const body = { contents: [{ role: 'user', parts }], generationConfig: { maxOutputTokens: 4000, responseMimeType: 'application/json', responseJsonSchema: { type: 'object', properties, required: Object.keys(properties) } } };
+    const body = { contents: [{ role: 'user', parts }], generationConfig: { maxOutputTokens: 8192, responseMimeType: 'application/json', responseJsonSchema: { type: 'object', properties, required: Object.keys(properties) } } };
+    // 예전에 연결한 휴대폰은 모델 목록을 한 번 새로 고른다.
+    if (c.v !== 2) try { c = { ...c, models: await gemini.check(c.key), v: 2 }; if (conf()?.key === c.key) localStorage.setItem(AK, JSON.stringify(c)); } catch (e) { if (e?.code === 'bad_key') throw e; }
     let err;
     for (const m of c.models) try {
       const r = await gem(c.key, 'models/' + m + ':generateContent', body), d = r.candidates?.[0];
-      if (d?.finishReason !== 'STOP') throw { code: 'failed' };
-      return JSON.parse(d.content.parts.filter(p => p.text && !p.thought).map(p => p.text).join(''));
-    } catch (e) { err = e?.code ? e : { code: 'failed' }; if (!['free_limit', 'busy'].includes(err.code)) break; }
+      if (d?.finishReason !== 'STOP') throw { code: !d || d.finishReason === 'SAFETY' || d.finishReason === 'PROHIBITED_CONTENT' ? 'blocked' : 'failed' };
+      const out = JSON.parse(d.content.parts.filter(p => p.text && !p.thought).map(p => p.text).join(''));
+      window.agit.ai.last = m;
+      return out;
+    } catch (e) { err = e?.code ? e : { code: 'failed' }; if (['bad_key', 'blocked', 'offline', 'region'].includes(err.code)) break; }
     throw err;
   },
 };
 const sample = {
   limits: async () => ({ images: { maxCount: 1 } }),
-  async json(prompt, opt) { const c = conf(); if (!c) throw { code: 'bad_key' }; return c.model === 'gemini' ? gemini.json(c, prompt, opt) : (await load()).json(c.key, c.model, prompt, opt); },
+  async json(prompt, opt) { const c = conf(); if (!c) throw { code: 'bad_key' }; return c.model === 'gemini' ? gemini.json(c, prompt, opt) : (await load()).json(c.key, c.model, prompt, opt).then(r => { window.agit.ai.last = c.model; return r; }); },
 };
 window.agit.ai = {
   model: () => conf()?.model || '',
   async connect(key, model) {
     const models = model === 'gemini' ? await gemini.check(key) : await (await load()).check(key, model);
-    localStorage.setItem(AK, JSON.stringify({ key, model, models }));
+    localStorage.setItem(AK, JSON.stringify({ key, model, models, v: 2 }));
   },
   off() { localStorage.removeItem(AK); },
 };
