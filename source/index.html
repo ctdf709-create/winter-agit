@@ -408,11 +408,15 @@ const DB=[[/땅콩\s?버터|피넛\s?버터/,'땅콩버터',95,4,16,'큰술',{�
 [/사과/,'사과',100,.5,200,'개',{조각:.12,쪽:.12}],[/바나나/,'바나나',100,1,100,'개'],[/귤/,'귤',40,.6,90,'개'],[/오렌지/,'오렌지',90,2,200,'개'],[/딸기/,'딸기',5,.1,15,'개',{접시:15,컵:10}],[/포도/,'포도',140,1,200,'송이',{알:.02}],[/블루베리/,'블루베리',60,.7,100,'컵'],[/키위/,'키위',50,1,80,'개'],[/수박|참외|망고|복숭아|과일|배(?=$|,|\s\d)/,'과일',90,1,200,'접시',{개:1,조각:.4}],
 [/고구마/,'고구마',200,2,150,'개'],[/감자/,'감자',110,3,150,'개'],[/옥수수/,'옥수수',150,5,150,'개'],[/시리얼|그래놀라/,'시리얼',170,4,40,'그릇',{컵:1}],[/오트밀|오트/,'오트밀',150,5,40,'그릇'],[/베이글/,'베이글',280,10,100,'개'],[/식빵/,'식빵',100,3,35,'장',{쪽:1,개:1,조각:1}],[/크루아상|소금빵|단팥빵|빵/,'빵',280,7,90,'개',{조각:.4,쪽:.4}],[/떡(?!볶)/,'떡',200,4,90,'개',{조각:.3}],[/죽(?![겠을고는여])/,'죽',250,8,400,'그릇'],[/햇반|현미밥|잡곡밥|쌀밥|공깃밥|밥/,'밥',310,6,210,'공기',{그릇:1,숟갈:.08,숟가락:.08,개:1}]];
 const NUM={반:.5,한:1,하나:1,두:2,둘:2,세:3,셋:3,네:4,넷:4,다섯:5},UN='공기|그릇|조각|개|알|장|줄|잔|컵|쪽|큰술|스푼|숟가락|숟갈|덩이|봉지|봉|판|인분|팩|꼬치|마리|캔|병|접시|토막|모|송이|줌|피스|g|그램|ml';
-const CNT=`(?:\\s?(?:을|를|은|는|도)?\\s?(\\d{1,4}(?:\\.\\d)?(?!\\s?(?:시|분|일|월|kg|키로|번|원|만))|하나|둘|셋|넷|다섯|(?:반|한|두|세|네|다섯)(?=\\s?(?:${UN}))|반(?=만|\\s|$|,))\\s?(${UN})?(\\s?반(?![가-힣]))?)?`;
+const CNT=`(?:\\s?(?:을|를|은|는|도)?\\s?(\\d{1,4}(?:\\.\\d{1,2})?(?!\\s?(?:시|분|일|월|kg|키로|번|원|만))|하나|둘|셋|넷|다섯|(?:반|한|두|세|네|다섯)(?=\\s?(?:${UN}))|반(?=만|\\s|$|,))\\s?(${UN})?(\\s?반(?![가-힣]))?)?`;
 // 불고기버거처럼 뒷말이 음식인 것은 앞말까지 묶어 먼저 센다.
 const HEAD=/김밥|버거|볶음밥|덮밥|국밥|(?<!김치|된장|부대|청국장|순두부)찌개|라떼|샌드위치|토스트|피자|파스타|냉면|국수|우동|만두|카레|케이크|쿠키|도넛|빵$|죽|떡볶이|엽떡|국\(|갈비탕|감자탕/,PRE='(?<=^|[\\s,.]|랑|하고)(?:(?!랑|하고)[가-힣]){0,5}';
 const ORD=DB.map((x,i)=>[HEAD.test(x[0].source)&&!/^\(\?:컵/.test(x[0].source),i]).sort((a,b)=>b[0]-a[0]||a[1]-b[1]).map(([h,i])=>[i,new RegExp((h?`(${PRE}(?:${DB[i][0].source}))`:`(${DB[i][0].source})`)+CNT,'g')]);
-function foods(text){let t=' '+String(text).replace(/^\s*(?:(?:나|오늘|어제|그저께|아침|점심|저녁|방금|지금|아까)(?:에|은|는|도)?\s?)*밥\s?(?:은|을|도)?\s?(?=먹|안|못|잘)/,' ')+' ';const out=[];for(const[i,rx]of ORD){const x=DB[i];t=t.replace(rx,(m,nm,c,u,hf,at)=>{let n=c?NUM[c]??+c:1,q='';if(/^(g|그램|ml)$/.test(u||'')){q=n+u;n=n/x[4]}else{n=Math.min(n,20)+(hf&&n!==.5?.5:0);q=n+(u||x[5]);if(u&&u!==x[5])n*=x[6]?.[u]??1}out.push({at,i,name:nm.trim(),q,kc:x[2]*n,pr:x[3]*n,n,given:!!c});return ' , '+' '.repeat(Math.max(0,m.length-3))})}foods.left=t;return out.sort((a,b)=>a.at-b.at)}
+// 밥이 이미 든 음식은 따로 말한 밥 양을 더하지 않고 그만큼 맞춘다. "밥 추가"만 더한다.
+const RICE=/^(?:비빔밥|볶음밥|카레라이스|덮밥|국밥)$/;
+function withRice(a,src){const x=a.find(y=>RICE.test(DB[y.i][1])),r=a.find(y=>DB[y.i][1]==='밥');if(!r)return a;const tail=src.slice(r.at).split(/[,.)\n]/)[0],no=/^\s*\S*밥\s?(?:은|을|만)?\s?(?:거의\s?)?(?:빼|없|안\s|안먹|못\s?먹|말고)/.test(tail);if(!x)return no?a.filter(y=>y!==r):a;if(/추가|더\s?(?:먹|시|$)|\s더\s*$/.test(tail))return a;
+ const n=no?0:/반\s?공기?\s?(?:정도\s?)?남/.test(tail)?.5:r.n;x.kc=Math.max(x.kc*.3,x.kc+(n-1)*310);x.pr=Math.max(0,x.pr+(n-1)*6);x.given=true;if(n!==1)x.q+=n?` (밥 ${n===.5?'반':+n.toFixed(2)} 공기)`:' (밥 빼고)';return a.filter(y=>y!==r)}
+function foods(text){const src=' '+String(text).replace(/(\d)\s?\/\s?(\d)(?![\d/])/g,(m,a,b)=>+b?(a/b).toFixed(2):m)+' ';let t=src.replace(/^\s*(?:(?:나|오늘|어제|그저께|아침|점심|저녁|방금|지금|아까)(?:에|은|는|도)?\s?)*밥\s?(?:은|을|도)?\s?(?=먹|안|못|잘)/,' ');const t0=t,out=[];for(const[i,rx]of ORD){const x=DB[i];t=t.replace(rx,(m,nm,c,u,hf,at)=>{let n=c?NUM[c]??+c:1,q='';if(/^(g|그램|ml)$/.test(u||'')){q=n+u;n=n/x[4]}else{n=Math.min(n,20)+(hf&&n!==.5?.5:0);q=n+(u||x[5]);if(u&&u!==x[5])n*=x[6]?.[u]??1}out.push({at,i,name:nm.trim(),q,kc:x[2]*n,pr:x[3]*n,n,given:!!c});return ','.padEnd(m.length)})}foods.left=t;return withRice(out.sort((a,b)=>a.at-b.at),t0)}
 const r10=n=>Math.round(n/10)*10,won=n=>Math.round(n).toLocaleString('ko-KR'),kcT=n=>`약 ${won(r10(n))}kcal`;
 function est(m){if(m.kc!=null)return{kc:m.kc,pr:m.pr??0};const f=foods(m.text||m.foods.join(', '));return f.length?{kc:f.reduce((a,x)=>a+x.kc,0),pr:f.reduce((a,x)=>a+x.pr,0)}:null}
 const sum=l=>l.reduce((a,[,m])=>{const e=est(m);return e?{kc:a.kc+e.kc,pr:a.pr+e.pr,no:a.no}:{...a,no:a.no+1}},{kc:0,pr:0,no:0});
@@ -436,7 +440,7 @@ function rule0(q,o){const list=dayOf(today()),g=goal(),s=sum(list),h=new Date().
  let day=o.day!==''?+o.day:/그저께|그제/.test(q)?2:/어제|어젯밤|엊그제|엊저녁/.test(q)?1:pend?pend.day:h<4&&/저녁|야식/.test(q)?1:0,kind=o.kind||(/아침/.test(q)?'아침':/점심/.test(q)?'점심':/저녁|어젯밤/.test(q)?'저녁':/야식|간식|디저트/.test(q)?'간식':pend?pend.kind:day?'저녁':guess());
  const ask=ASK.test(q)&&!o.fav;
  const put=(say,x={})=>({say,logs:[{day,kind,text:q,kcal:null,protein:null,replace:0}],...x});
- if(f.length&&(o.fav||o.photo||!ask&&!/굶|안\s?먹|못\s?먹|내일/.test(q))){const kc=f.reduce((a,x)=>a+x.kc,0),pr=f.reduce((a,x)=>a+x.pr,0),named=f.map(x=>`${x.name} ${x.q}`).join(', '),after=[...list,...(day?[]:[['n',{text:q,kc,pr,foods:[],k:kind}]])];
+ if(f.length&&(o.fav||o.photo||!ask&&!/굶|안\s?먹|못\s?먹|내일/.test(q.replace(/밥\s?(?:은|을)?\s?(?:거의\s?)?(?:안|못)\s?먹\S*/g,'')))){const kc=f.reduce((a,x)=>a+x.kc,0),pr=f.reduce((a,x)=>a+x.pr,0),named=f.map(x=>`${x.name} ${x.q}`).join(', '),after=[...list,...(day?[]:[['n',{text:q,kc,pr,foods:[],k:kind}]])];
   const hi=over?'배부르게 먹었구나. 괜찮아, 그런 날도 있어!':day?`${dn(day)} ${kind}으로 적어뒀어.`:pr>=20?'오, 단백질 잘 챙겼네!':['맛있었겠다!','잘 챙겨 먹었네!','좋아, 적어뒀어!'][talk.length%3];
   const it=f.map(x=>`${x.name} ${won(r10(x.kc))}`).join(', '),miss=(foods(q),[...foods.left.matchAll(new RegExp(`([가-힣]{2,10})\\s?(?:\\d+(?:\\.\\d)?|한|두|세|반)\\s?(?:${UN})`,'g'))].map(x=>x[1])),amt=(f.some(x=>x.given)||o.fav?'':' 양을 말해주면 더 정확해져.')+(miss.length?` ${miss.join(', ')}의 칼로리는 내가 몰라서 빠졌어. 고치기에서 더해줘.`:'');
   const end=day?`${dn(day)} 합계는 ${kcT(sum(dayOf(add(today(),-day))).kc+kc)}야.`:dayStat(after,left<=-150)+(g&&left-kc>=300&&kind!=='저녁'&&h<21&&h>=4?' '+menu(after,'',talk.length).t:'');return put(`${hi} ${f.length>1?it+' 해서 ':''}${kcT(kc)}, 단백질 ${Math.round(pr)}g 정도야.${amt}\n${end}`,{logs:[{day,kind,text:named,kcal:Math.round(kc),protein:Math.round(pr)}]})}
@@ -493,6 +497,7 @@ say에는 답을, logs에는 친구가 이번 말이나 사진에서 이미 먹�
 - day: 0=오늘, 1=어제, 2=그저께 (6까지). 새벽 4시 전의 '저녁'은 어제야.
 - kind: 아침, 점심, 저녁, 간식 중 하나. text: 음식과 양 (예: "제육볶음 1인분, 밥 1공기"). kcal와 protein: 그 끼니 합계 숫자.
 - replace: 저장된 기록을 고치는 말이면 그 # 번호, 새 기록이면 0. 고칠 때는 고친 뒤의 전체 내용을 넣어.
+- 국밥, 비빔밥, 덮밥처럼 밥이 든 음식에서 밥 양을 따로 말하면 밥을 더하지 말고 그 음식의 밥 양을 맞춰 계산해 (밥 1공기 210g = 310kcal).
 say의 오늘 합계와 체중 추세는 이번에 넣는 기록까지 더해서 말해.
 body에는 친구가 이번 말에서 직접 알려준 체중, 이미 한 운동, 이미 맞은 약, 그날의 식욕·스트레스·생리·약속만 넣어. 목표나 계획, 질문, 이미 저장된 것은 넣지 마. 없으면 빈 배열.
 - type: 체중, 운동, 약, 식욕, 스트레스, 생리, 약속 중 하나. value: 체중이면 kg 숫자, 식욕과 스트레스는 1 적음 2 보통 3 많음, 생리와 약속은 1, 운동과 약은 0. text: 운동이나 약의 내용을 친구가 말한 대로 짧게 (예: "걷기 30분"), 체중이면 "".
