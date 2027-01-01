@@ -75,7 +75,7 @@ input,select{font:16px Galmuri11,"Noto Sans KR",sans-serif;min-height:44px;borde
 label{display:block;margin:12px 0 4px}
 .wf{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px}
 .big{font-size:38px}
-#chart{width:100%;height:210px;display:block;margin:10px 0}
+#chart{width:100%;height:230px;display:block;margin:6px 0;touch-action:pan-y;cursor:pointer}#wpt{margin:10px 0 0;font-size:16px;line-height:1.5;min-height:48px}#wpt span{color:var(--dim)}#wlg{display:flex;flex-wrap:wrap;gap:4px 16px;font-size:14px;margin-bottom:12px}#wlg[hidden]{display:none}#wlg i{display:inline-block;width:20px;height:0;margin-right:6px;vertical-align:middle;border-top:2px solid #1f6fb5}#wlg .k2{border-top:4px solid #a8321f}#wsay:not(:empty){margin:14px 0;padding:14px;background:var(--slot);box-shadow:inset 0 0 0 3px var(--line)}#wsay ul{margin:10px 0;padding-left:20px;font-size:15px;line-height:1.6}#wsay li+li{margin-top:6px}.hw{text-align:left;padding-left:22px;line-height:1.6}.hw li{margin:6px 0}.wls{max-height:38vh;overflow:auto;margin-top:10px}
 #chart text{font:13px Galmuri11,"Noto Sans KR",sans-serif;fill:var(--dim)}
 .log{display:flex;justify-content:space-between;align-items:center;border-top:2px solid var(--line)}
 summary{min-height:44px;padding:10px 0;cursor:pointer}
@@ -175,8 +175,11 @@ textarea{font:16px/1.5 Galmuri11,"Noto Sans KR",sans-serif;border:3px solid var(
 
 <div id="body" role="tabpanel" aria-labelledby="t-body" hidden>
 <p class="dim">이번 주 평균</p><p class="big" id="avg"></p><p id="tip"></p>
-<svg id="chart" role="img" aria-label="주간 평균 체중 그래프"></svg>
-<form id="wform"><label for="w">오늘 체중 (kg)</label><div class="wf"><input id="w" inputmode="decimal" autocomplete="off"><button class="go">기록하기</button></div><p id="werr" role="alert"></p></form>
+<div class="chips" role="group" aria-label="그래프 기간"><button type="button" data-wr="30">한 달</button><button type="button" data-wr="90">세 달</button><button type="button" data-wr="0">전체</button></div>
+<p id="wpt" aria-live="polite"></p><svg id="chart" role="img" tabindex="0" aria-label="체중 그래프"></svg>
+<div id="wlg"><span><i class="k1"></i>내가 잰 체중</span><span><i class="k2"></i>7일 평균</span></div>
+<form id="wform"><label for="w">오늘 체중 (kg)</label><div class="wf"><input id="w" inputmode="decimal" autocomplete="off"><button class="go">기록하기</button></div><p id="werr" role="alert"></p><div class="row" style="margin-top:6px"><button type="button" id="wimp">건강 앱에서 가져오기</button><button type="button" class="flat" id="whow">설정 방법</button></div></form>
+<div id="wsay" aria-live="polite"></div>
 <p class="dim" style="margin-top:10px">일주일에 2~3번이면 충분해요. 체중은 상자나 보상에 영향을 주지 않아요.</p>
 <details><summary>기록 보기</summary><div id="logs"></div></details>
 <p class="dim" style="margin-top:12px">생리가 끊기거나, 자주 어지럽거나, 과식이 잦아지면 감량을 멈추고 진료를 받으세요.</p>
@@ -616,12 +619,9 @@ function drawBody(){const W=weeks(),cur=W.at(-1),prev=W.at(-2),now=cur&&cur[0]==
   else if(rate>.7)t='조금 빨리 줄고 있어요. 끼니를 조금 늘려도 돼요.';
   else if(prev&&rate<0)t=reb(today()).includes('실제로')?'7일 평균이 2주 연속 올랐어요. 실제로 늘었을 가능성이 있어요. 솔이에게 주간 분석을 부탁해 보세요.':'지난 기록보다 조금 늘었어요. 한 주만으로는 수분인지 알 수 없으니 다음 주까지 봐요.';
   else if(prev)t='무리 없는 속도예요. 하던 대로 해요.'}
- $('tip').textContent=t;const sv=$('chart'),w=sv.clientWidth,h=210;
- $('logs').innerHTML=Object.keys(S.w).sort().reverse().map(d=>`<div class="log"><span>${d.replaceAll('-','. ')}</span><span>${S.w[d].toFixed(1)} kg <button class="flat" data-del="${d}">지우기</button></span></div>`).join('')||'<p class="dim">기록하면 여기에 쌓여요.</p>';
- if(!w)return;sv.setAttribute('viewBox',`0 0 ${w} ${h}`);
- const vs=W.map(x=>x[1]),hi=Math.max(60,...vs)+.5,lo=Math.min(LOW,...vs)-1.2,y=v=>12+(hi-v)/(hi-lo)*(h-42),span=Math.max(21,W.length?gap(W[0][0],cur[0])/7:0),x=d=>36+(gap(W[0][0],d)/7)/span*(w-64);
- const pts=W.map(([d,v])=>[x(d),y(v)]);
- sv.innerHTML=`<rect x="36" width="${w-36}" y="${y(GOAL)}" height="${y(LOW)-y(GOAL)}" fill="var(--grow)" opacity=".28"/><text x="${w-4}" y="${y(GOAL)-5}" text-anchor="end">목표 범위 ${LOW}~${GOAL}kg</text>`+[60,56].map(v=>`<line x1="36" x2="${w}" y1="${y(v)}" y2="${y(v)}" stroke="var(--line)"/><text x="4" y="${y(v)+4}">${v}</text>`).join('')+(pts.length>1?`<polyline points="${pts.map(q=>q.join()).join(' ')}" fill="none" stroke="var(--hot)" stroke-width="3" stroke-linejoin="miter"/>`:'')+pts.map(q=>`<rect x="${q[0]-5}" y="${q[1]-5}" width="10" height="10" fill="var(--hot)" stroke="var(--edge)" stroke-width="2"/>`).join('')+`<text x="36" y="${h-6}">첫 주</text><text x="${w-4}" y="${h-6}" text-anchor="end">${span+1}주째</text>`}
+ $('tip').textContent=t;
+ $('logs').innerHTML=Object.keys(S.w).sort().reverse().map(d=>`<div class="log"><span>${d.replaceAll('-','. ')}</span><span>${f2(S.w[d])} kg <button class="flat" data-del="${d}">지우기</button></span></div>`).join('')||'<p class="dim">기록하면 여기에 쌓여요.</p>';
+ drawW();wSay()}
 
 let sayT;function say(t){if(box)return;anim.talk=Math.min(26,8+t.length);const s=$('say');$('line').textContent=t;$('pface').src=face(moodOf(t));s.hidden=false;clearTimeout(sayT);sayT=setTimeout(()=>s.hidden=true,5000)}
 const hop=(k='')=>{if(trip)return;anim.hop=24;anim.k=k;frame()};
@@ -979,11 +979,11 @@ function moveIn(){show('<form id="if" class="setup"><h2>기록 가져오기</h2>
 async function doIn(){let o;try{o=JSON.parse($('it').value.trim());if(o?.app!=='winter-agit'||!o.game||typeof o.game!=='object')throw 0}catch{$('imsg').textContent='겨울 아지트 기록이 아니에요. 전체를 빠짐없이 복사했는지 확인해 주세요.';return}
  const rev=S.rev;S=norm(o.game);S.rev=Math.max(rev,S.rev);S.setup=true;newDay();D.close();save();let bad=0;for(const x of Array.isArray(o.meals)?o.meals:[]){const m=normM(x?.[1]);if(m&&/^[\w-]{1,64}$/.test(x[0])&&!meals.has(x[0]))try{await putM(x[0],{...m,photo:null})}catch{bad++}}say(bad?'식단 몇 개는 못 가져왔어. 다시 해볼래?':'짐 다 옮겼어! 여기서도 잘 부탁해.')}
 function setup(){show(`<form id="sf" class="setup"><h2>아지트에 온 걸 환영해요</h2><p style="margin-top:8px">솔이가 살고 있어요. 하루 한마디만 걸어도 벽난로에 불이 붙고 상자가 나와요.</p><label for="cue">언제 열어볼까요?</label><select id="cue"><option>아침 양치 후</option><option>점심 먹고</option><option>집에 오자마자</option><option selected>저녁 양치 후</option><option>샤워 후</option></select><p class="dim">이 시간에 휴대폰 알람을 하나 맞춰두세요. 이 앱은 알림을 보내지 못해요.</p><label for="sw">지금 체중 (kg, 비워도 돼요)</label><input id="sw" inputmode="decimal" autocomplete="off"><p id="serr" role="alert"></p><div class="row"><button class="go">시작하기</button><button type="button" id="in2">기존 기록 가져오기</button></div></form>`)}
-const kg=s=>{const v=parseFloat(String(s).replace(',','.'));return v>=30&&v<=250?Math.round(v*10)/10:null};
+const kg=s=>{const v=parseFloat(String(s).replace(',','.'));return v>=30&&v<=250?Math.round(v*100)/100:null};
 let wipeT=0;
 document.addEventListener('submit',ev=>{ev.preventDefault();if(!loaded)return;if(ev.target.id==='mform'){if(newDay())save();send();return}if(ev.target.id==='mf'){meSave();return}if(ev.target.id==='pf'){pfSave();return}if(ev.target.id==='af'){aiOn(ev.target);return}if(ev.target.id==='if'){doIn();return}if(ev.target.id==='ff'){favAdd();return}if(ev.target.id==='ef'){editMeal(ev.target);return}
  if(ev.target.id==='sf'){const t=$('sw').value.trim(),v=kg(t);if(t&&!v){$('serr').textContent='30에서 250 사이 숫자로 적어주세요.';return}if(v)S.w[today()]=v;S.cue=$('cue').value;S.setup=true;S.boxes+=1;D.close();save();say('환영 선물이야. 상자를 열어봐!')}
- if(ev.target.id==='wform'){const v=kg($('w').value);if(!v){$('werr').textContent='30에서 250 사이 숫자로 적어주세요.';return}$('werr').textContent='';S.w[today()]=v;$('w').value='';save();say('적어뒀어. 숫자는 천천히 보자.')}});
+ if(ev.target.id==='wform'){const v=kg($('w').value);if(!v){$('werr').textContent='30에서 250 사이 숫자로 적어주세요.';return}$('werr').textContent='';S.w[today()]=v;$('w').value='';wSel='';save();fx('yes');say('적어뒀어! 아래에서 추세도 같이 보자.');$('w').blur();$('wsay').scrollIntoView({block:'center'})}});
 document.addEventListener('click',ev=>{if(ev.target.id==='outb')return trip?tripEnd():travel('yard');if(box&&ev.target.closest('#talk')&&!ev.target.closest('button'))return boxNext();if(ev.target.id==='room'){const b=ev.target.getBoundingClientRect(),x=(ev.clientX-b.left)/b.width*PW,y=(ev.clientY-b.top)/b.height*PH;if(trip)return tripEnd();if(loaded&&S.boxes&&S.place==='room'&&x>36&&x<66&&y>96&&y<126)return openBox();if(loaded)touch(x,y);return}
  const b=ev.target.closest('button');if(!b)return;const d=b.dataset;if(d.tab){tab=d.tab;closeBox();render();return}if(!loaded)return;if(mealClick(b,d)||playClick(b,d))return;
  if(newDay()){save();if(d.fin){D.close();return}}
@@ -996,6 +996,53 @@ document.addEventListener('click',ev=>{if(ev.target.id==='outb')return trip?trip
 });
 const roll=()=>{if(loaded&&!D.open&&!document.hidden&&newDay())save()};
 document.addEventListener('visibilitychange',roll);setInterval(roll,60000);
+// 체중 그래프: 잰 값은 그대로 잇고, 7일 평균을 굵게 겹친다
+let wR=90,wSel='',wNew='';
+const wKeys=()=>Object.keys(S.w).sort();
+function drawW(){const sv=$('chart'),w=sv.clientWidth,h=230,K0=wKeys(),last=K0.at(-1),t0=today();for(const b of document.querySelectorAll('[data-wr]'))b.setAttribute('aria-pressed',+b.dataset.wr===wR);$('wlg').hidden=!K0.length;
+ if(!w)return;sv.setAttribute('viewBox',`0 0 ${w} ${h}`);if(!K0.length){sv.innerHTML=`<text x="${w/2}" y="${h/2}" text-anchor="middle">체중을 적으면 그래프가 그려져요</text>`;$('wpt').textContent='';return}
+ let K=wR?K0.filter(d=>gap(d,t0)<wR):K0;if(!K.length)K=[last];if(!K.includes(wSel))wSel=K.at(-1);
+ const a=K.map(d=>avg7(d).v),vs=[...K.map(d=>S.w[d]),...a];if(!wR)vs.push(LOW,GOAL);let lo=Math.min(...vs),hi=Math.max(...vs);const pd0=Math.max(.3,(hi-lo)*.1,(2-(hi-lo))/2);lo-=pd0;hi+=pd0;
+ const d0=wR?(gap(K[0],t0)<14?add(t0,-14):K[0]):K[0],sp=Math.max(7,gap(d0,t0)),L=42,x=d=>L+8+gap(d0,d)/sp*(w-L-24),y=v=>12+(hi-v)/(hi-lo)*(h-44),st=[.5,1,2,5,10,20].find(q=>(hi-lo)/q<=5)||50;
+ let o='';const gy=Math.max(lo,LOW),gt=Math.min(hi,GOAL);if(gt>gy)o+=`<rect x="${L}" y="${y(gt)}" width="${w-L}" height="${Math.max(2,y(gy)-y(gt))}" fill="#1f6a2e" opacity=".2"/><text x="${L+6}" y="${y(gt)-4}">목표 ${LOW}~${GOAL}</text>`;
+ for(let v=Math.ceil(lo/st)*st;v<=hi;v+=st)o+=`<path d="M${L} ${y(v)}H${w}" stroke="#c9813a" opacity=".45"/><text x="${L-6}" y="${y(v)+4}" text-anchor="end">${st<1?v.toFixed(1):v}</text>`;
+ const fm=d=>sp>330?`${d.slice(2,4)}년 ${+d.slice(5,7)}월`:mdd(d),N=w<380?3:5;for(let i=0;i<N;i++){const d=add(d0,Math.round(sp*i/(N-1)));o+=`<text x="${x(d)}" y="${h-6}" text-anchor="${i?i===N-1?'end':'middle':'start'}">${fm(d)}</text>`}
+ // 2주 넘게 안 잰 사이는 점선으로 이어서 모르는 구간임을 보인다
+ const seg=(f,c,sw)=>{let s='',g='';K.forEach((d,i)=>{const p=`${x(d).toFixed(1)} ${y(f(d,i)).toFixed(1)}`;if(!i)s+='M'+p;else if(gap(K[i-1],d)>14){g+=`M${x(K[i-1]).toFixed(1)} ${y(f(K[i-1],i-1)).toFixed(1)}L${p}`;s+='M'+p}else s+='L'+p});return`<path d="${s}" fill="none" stroke="${c}" stroke-width="${sw}" stroke-linejoin="round" stroke-linecap="round"/>${g?`<path d="${g}" fill="none" stroke="${c}" stroke-width="${Math.min(sw,2)}" stroke-dasharray="2 6" opacity=".7"/>`:''}`};
+ o+=seg(d=>S.w[d],'#1f6fb5',1.5);const r=K.length>90?1.6:K.length>45?2.4:3.6;o+=K.map(d=>`<circle cx="${x(d).toFixed(1)}" cy="${y(S.w[d]).toFixed(1)}" r="${r}" fill="#1f6fb5"${r>3?' stroke="#fcdc9b" stroke-width="1.5"':''}/>`).join('')+seg((d,i)=>a[i],'#a8321f',3);
+ const i=K.indexOf(wSel),X=x(wSel);o+=`<path d="M${X} 8V${h-28}" stroke="#4a1f0c" stroke-dasharray="3 3"/><circle cx="${X}" cy="${y(S.w[wSel])}" r="6" fill="#1f6fb5" stroke="#fff" stroke-width="2"/>`;
+ sv.innerHTML=o;sv.px=K.map(d=>[x(d),d]);const j=K0.indexOf(wSel),q=K0[j-1];$('wpt').innerHTML=`<b>${wSel===t0?'오늘':mdd(wSel)} ${f2(S.w[wSel])}kg</b>${q?` <span>${gap(q,wSel)===1?'전날':`${mdd(q)} 기록`}${Math.abs(S.w[wSel]-S.w[q])<.005?'과 같아요':`보다 ${sg(S.w[wSel]-S.w[q])}`}</span>`:''}<br>7일 평균 ${f2(a[i])}kg`;
+ sv.setAttribute('aria-label',`체중 그래프. ${mdd(K[0])}부터 ${mdd(K.at(-1))}까지 ${K.length}번 잰 기록. 7일 평균 ${f2(a[0])}에서 ${f2(a.at(-1))}kg. 좌우 화살표로 날짜를 옮겨요`)}
+// 적을 때마다 솔이가 하는 말. 하루 숫자보다 7일 평균을 먼저 본다
+function wSay(){const K=wKeys(),d=K.at(-1),box=$('wsay');if(!d){box.innerHTML='';return}const q=K.at(-2),n=gap(d,today()),w=S.w[d],v=q?w-S.w[q]:0,a=avg7(d),b=avg7(add(d,-7)),c=avg7(add(d,-28)),P=[];let m='smile',hd;
+ if(n>7){m='calm';hd=`마지막으로 잰 지 ${n}일 됐어. 급할 거 없으니까 생각날 때 아침에 한 번 재보자.`}
+ else{hd=`${d===today()?'오늘':mdd(d)} ${f2(w)}kg 봤어! `+(!q?'첫 기록이네. 여기서부터 같이 보자.':Math.abs(v)<.15?'지난번이랑 거의 같아.':`지난번보다 ${f2(Math.abs(v))}kg ${v>0?'높아':'낮아'}.`);
+  const r=b?a.v-b.v:null;if(r!=null&&b.n&&r>.1){m='think';if(!/주 연속/.test(reb(d)))hd+=' 하루 숫자에 마음 쓰지 말고 평균을 보자.'}else if(v>=.3)m='calm';
+  P.push(...readOut(d,1));if(c&&gap(K[0],d)>=28){const u=a.v-c.v;P.push(Math.abs(u)<.2?'4주 전과 비교하면 7일 평균이 거의 그대로야.':`4주 전보다 7일 평균이 ${f2(Math.abs(u))}kg ${u<0?'내려왔어':'올라와 있어'}. 일주일에 ${f2(Math.abs(u)/4)}kg쯤이야.`)}
+  const k7=K.filter(x=>gap(x,d)<7).length;if(k7<2)P.push('이번 주에 한두 번 더 재면 추세가 훨씬 정확해져.')}
+ box.innerHTML=`<div class="pml"><img class="px" alt="솔이" width="48" height="48" src="${mini(m)}"><p>${esc(hd)}</p></div>${P.length?`<ul>${P.map(x=>`<li>${esc(x)}</li>`).join('')}</ul>`:''}<div class="chips"><button type="button" id="wask">솔이에게 주간 분석 듣기</button></div>`}
+function wPick(cx){const sv=$('chart'),r=sv.getBoundingClientRect(),X=cx-r.left;if(!sv.px?.length)return;const d=sv.px.reduce((a,b)=>Math.abs(b[0]-X)<Math.abs(a[0]-X)?b:a)[1];if(d!==wSel){wSel=d;drawW()}}
+for(const t of['pointerdown','pointermove'])$('chart').addEventListener(t,e=>{if(t==='pointerdown'||e.pointerType==='mouse'||e.buttons)wPick(e.clientX)});
+$('chart').addEventListener('keydown',e=>{const k={ArrowLeft:-1,ArrowRight:1}[e.key],p=$('chart').px;if(!k||!p)return;e.preventDefault();const i=p.findIndex(x=>x[1]===wSel)+k;if(p[i]){wSel=p[i][1];drawW()}});
+// 건강 앱 체중: 단축어가 복사한 글에서 날짜와 체중을 찾는다
+const MEN=['jan','feb','mar','apr','may','jun','jul','aug','sep','oct','nov','dec'];
+function wParse(t){const R={},L=String(t||'').slice(0,40000).split(/\r?\n/).map(x=>x.replace(/[\u00a0\u202f\u200e\u200f]/g,' ').trim()).filter(Boolean);let car='';const Y=+today().slice(0,4);
+ for(const l0 of L){let l=l0,d='',m,tm=720;const mk=(y,a,b)=>{const q=`${y}-${pad(+a)}-${pad(+b)}`;return isD(q)&&+a>0&&+a<13&&+b>0&&+b<32&&ds(pd(q))===q?q:''};
+  if(m=l.match(/(20\d\d)\s?[-./년]\s?(\d{1,2})\s?[-./월]\s?(\d{1,2})\s?[일.]?/)){d=mk(m[1],m[2],m[3]);l=l.replace(m[0],' ')}
+  else if((m=l.match(/\b([a-z]{3})[a-z]*\.?\s+(\d{1,2}),?\s+(20\d\d)/i))&&MEN.includes(m[1].toLowerCase())){d=mk(m[3],MEN.indexOf(m[1].toLowerCase())+1,m[2]);l=l.replace(m[0],' ')}
+  else if((m=l.match(/\b(\d{1,2})\s+([a-z]{3})[a-z]*\.?,?\s+(20\d\d)/i))&&MEN.includes(m[2].toLowerCase())){d=mk(m[3],MEN.indexOf(m[2].toLowerCase())+1,m[1]);l=l.replace(m[0],' ')}
+  else if(m=l.match(/(\d{1,2})월\s?(\d{1,2})일/)){d=mk(Y,m[1],m[2]);if(d>today())d=mk(Y-1,m[1],m[2]);l=l.replace(m[0],' ')}
+  if(m=l.match(/(오전|오후|am|pm)?\s*T?(\d{1,2}):(\d\d)(?::\d\d(?:\.\d+)?)?\s*(am|pm)?(?:Z|[+-]\d\d:?\d\d)?/i)){const p=(m[1]||m[4]||'').toLowerCase();let h=+m[2]%(p?12:24);if(p==='오후'||p==='pm')h+=12;tm=h*60+ +m[3];l=l.replace(m[0],' ')}
+  const u=l.match(/(\d{2,3}(?:[.,]\d+)?)\s*(kg|킬로그램|킬로|lbs?|파운드)/i)||l.match(/(?:^|[^\d.,])(\d{2,3}(?:[.,]\d+)?)(?![\d.,:])/);if(!u){if(d)car=d;continue}
+  let v=+u[1].replace(',','.');if(/^(lb|파운드)/i.test(u[2]||''))v*=.45359237;v=Math.round(v*100)/100;if(!(v>=30&&v<=250))continue;if(!d)d=car||(L.length===1?today():'');car='';if(!d||d>today())continue;if(!R[d]||tm<R[d].tm)R[d]={v,tm}}
+ return Object.entries(R).map(([d,x])=>[d,x.v]).sort((a,b)=>a[0]<b[0]?-1:1)}
+let wIn=[];
+function wShow(t,why=''){const A=wParse(t);wIn=A.filter(([d])=>!S.w[d]);const same=A.length-wIn.length;if(A.length&&!wIn.length)return show(`<h2>새로 넣을 기록이 없어요</h2><p style="margin-top:10px">복사한 ${A.length}일은 모두 이미 적혀 있어요.</p><div class="row"><button class="go" data-close>확인</button></div>`);
+ if(wIn.length)return show(`<h2>체중 ${wIn.length}일을 찾았어요</h2><div class="wls">${wIn.slice().reverse().map(([d,v])=>`<div class="log"><span>${d.replaceAll('-','. ')}</span><b>${f2(v)} kg</b></div>`).join('')}</div><p class="dim">${same?`이미 적힌 ${same}일은 그대로 둬요. `:''}하루에 여러 번 쟀으면 가장 이른 시간 걸 써요.</p><div class="row"><button type="button" class="go" id="winok">모두 넣기</button><button data-close>그만두기</button></div>`);
+ show(`<div class="setup"><h2>체중 붙여넣기</h2><p style="margin-top:8px">${why||(t?'복사한 글에서 체중을 못 찾았어요.':'칸을 길게 눌러 붙여넣어 주세요.')}</p><label for="wtx">복사한 체중</label><textarea id="wtx" rows="4" placeholder="2027. 1. 1. 오전 7:10 59.3kg"></textarea></div><div class="row"><button type="button" class="go" id="wtxok">찾기</button><button type="button" id="whow">처음 설정하기</button><button data-close>닫기</button></div>`)}
+async function wImport(){let t='';try{if(!navigator.clipboard?.readText)throw 0;t=await navigator.clipboard.readText()}catch{return wShow('','붙여넣기가 막혔어요. 아래 칸을 길게 눌러 직접 붙여넣어 주세요.')}wShow(t)}
+function wHow(){show(`<h2>건강 앱 체중 가져오기</h2><p style="margin-top:8px;text-align:left">홈 화면 앱은 건강 앱을 직접 읽을 수 없어요. 아이폰의 단축어 앱이 체중을 복사해 주면, 여기서 한 번 눌러 넣을 수 있어요. 처음 한 번만 만들면 돼요.</p><ol class="hw"><li><b>단축어</b> 앱에서 오른쪽 위 <b>+</b>를 눌러요.</li><li><b>건강 샘플 찾기</b>를 검색해서 넣어요. 유형은 <b>체중</b>, 정렬은 <b>시작 날짜</b>와 <b>최신 순</b>, 제한은 <b>30개</b>로 골라요.</li><li><b>각 항목 반복</b>을 넣어요.</li><li>반복 안에 <b>텍스트</b>를 넣고, 변수 <b>반복 항목</b>을 두 번 넣어요. 하나는 눌러서 <b>시작 날짜</b>, 하나는 <b>값</b>으로 바꾸고 사이를 한 칸 띄워요.</li><li>맨 아래 반복 끝 다음에 <b>클립보드에 복사</b>를 넣어요.</li><li>한 번 실행해서 건강 정보 읽기를 허용해요.</li></ol><p style="text-align:left"><b>매번 저절로 복사되게 하기</b></p><ol class="hw"><li>단축어 앱의 <b>자동화</b>에서 <b>+</b>를 누르고 <b>앱</b>을 골라요.</li><li>체중을 재는 앱을 고르고 <b>닫힐 때</b>, <b>즉시 실행</b>을 골라요.</li><li>방금 만든 단축어를 골라요.</li></ol><p class="dim" style="text-align:left">체중 앱이 건강 앱에 체중을 저장하고 있어야 해요. 아이폰 버전에 따라 이름이 조금 다를 수 있어요.</p><div class="row"><button type="button" class="go" id="wimp2">가져오기</button><button data-close>닫기</button></div>`)}
+document.addEventListener('click',e=>{const b=e.target.closest?.('button');if(!b)return;if(b.dataset.wr!=null){wR=+b.dataset.wr;wSel='';drawW()}else if(b.id==='wimp'||b.id==='wimp2')wImport();else if(b.id==='whow')wHow();else if(b.id==='wtxok')wShow($('wtx').value);else if(b.id==='winok'){const n=wIn.length;for(const[d,v]of wIn)if(!S.w[d])S.w[d]=v;wIn=[];wSel='';D.close();save();fx('yes');say(`체중 ${n}일을 넣었어! 아래에 추세를 적어뒀어.`);$('wsay').scrollIntoView({block:'center'})}else if(b.id==='wask'){tab='meal';render();chat({typed:'이번 주 주간 분석해줘'})}});
 const ro=new ResizeObserver(()=>S?.day&&drawBody());ro.observe($('chart'));
 
 // 식단: 한 끼가 문서 하나. 칼로리는 어림값이고 많이 먹어도 벌은 없다.
@@ -1152,14 +1199,14 @@ const wkDays=()=>[...Array(7)].map((_,i)=>add(today(),i-6)),wkEat=()=>{const a=w
 const wkSt=()=>{const D=wkDays().map(d=>S.st[d]).filter(Boolean),n=f=>D.filter(f).length;return[['식욕 많음',n(x=>x.h===3)],['스트레스 많음',n(x=>x.s===3)],['생리',n(x=>x.p)],['약속',n(x=>x.m)]].filter(x=>x[1]).map(x=>`${x[0]} ${x[1]}일`).join(', ')};
 function weekCard(){const D=wkDays(),e=wkEat(),m=D.filter(d=>bdOf(d).mv.length);return[`📅 ${mdd(D[0])} ~ ${mdd(D[6])}`,drugT(D[6]),`⚖️ ${trend(D[6])}`,`🍽️ ${e.n?`${e.n}일 기록, 하루 평균 ${kcT(e.kc)}, 단백질 ${Math.round(e.pr)}g`:'식사 기록 없음'}`,`🏃 ${m.length?`${m.length}일: ${m.map(d=>`${mdd(d)} ${bdOf(d).mv.join(', ')}`).join(' / ')}`:'운동 기록 없음'}`,wkSt()&&`🌙 ${wkSt()}`,...patt().map(x=>`🔎 ${x}`),...medCmp().map(x=>`💊 ${x}`)].filter(Boolean).join('\n')}
 // AI 없이 기록만 보고 하는 말. 하루 체중보다 7일 평균을 본다.
-function readOut(d){const a=avg7(d),b=avg7(add(d,-7)),w=S.w[d],y1=add(d,-1),y=S.w[y1],e=wkEat(),g=goal(),o=[];
+function readOut(d,ar){const a=avg7(d),b=avg7(add(d,-7)),w=S.w[d],y1=add(d,-1),y=S.w[y1],e=wkEat(),g=goal(),o=[];
  if(w&&y&&Math.abs(w-y)>=.3)o.push(w>y?`하루에 ${f2(w-y)}kg 늘어난 게 전부 지방이려면 약 ${won(Math.round((w-y)*77)*100)}kcal를 더 먹었어야 해. 수분, 소금, 장 내용물, 생리 영향이 섞였을 가능성이 커.${S.st[d]?.p||S.st[y1]?.m?` ${S.st[d]?.p?'생리 중':'어제 약속'}인 것도 한몫했을 거야.`:''}`:`하루에 ${f2(y-w)}kg 준 것도 대부분 수분일 가능성이 커. 지방이 그만큼 빠졌다고 보긴 일러.`);
  if(a&&a.v<LOW)o.push('7일 평균이 목표보다 가벼워. 더 빼지 말고 끼니를 늘리자.');
  else if(a&&b){const r=b.v-a.v;o.push(r>a.v*.01?`7일 평균이 일주일에 ${f2(r)}kg 줄었어. 빠른 편이라 근육과 수분도 같이 빠졌을 수 있어. 단백질${g?` ${g.pr}g`:''}을 챙기고 이 속도가 이어지면 진료 때 말해봐.`:r>.1?`7일 평균은 ${f2(r)}kg 내려가는 중이야. 추세는 감량이 맞아.`:r<-.1?reb(d):'7일 평균은 거의 그대로야. 2~3주는 더 봐야 알 수 있어.')}
  else if(a&&w&&!y){const q=Object.keys(S.w).filter(k=>k<d).sort().at(-1),n=q?gap(q,d):0,v=q?w-S.w[q]:0;if(n>14)o.push(`${mdd(q)} 뒤로 ${n}일 동안 잰 기록이 없어서 언제 ${v>0?'늘었는지':'줄었는지'}는 몰라. ${v>=1.5?`${f2(v)}kg 차이는 수분만으로 보긴 어려워서 실제로 일부 늘었을 가능성이 있어(추측이야).`:v<=-1.5?`${f2(-v)}kg 줄었는데 그 사이 과정은 알 수 없어.`:'차이는 크지 않아.'} 이번 주에 3번쯤 재서 새 기준을 잡자.`);else o.push('아직 지난주와 비교할 체중이 없어서 추세는 판단하기 일러.')}
  else o.push(a?'아직 지난주와 비교할 체중이 없어서 추세는 판단하기 일러.':'체중을 "70.2kg"처럼 말해주면 추세를 봐줄게.');
  if(e.n>=3&&g&&e.kc<g.min)o.push(`기록된 식사는 하루 평균 ${kcT(e.kc)}라 최소량 ${won(g.min)}kcal보다 적어. 빠진 기록이 없다면 좀 더 먹어야 해.`);
- return o.join(' ')}
+ return ar?o:o.join(' ')}
 const DAYQ=/기록\s?정리|오늘\s?정리|일일\s?기록/,WEEKQ=/주간|(?:이번\s?주|일주일).{0,8}(?:분석|정리|어땠)/;
 const DRUG=/마운자로|위고비|삭센다|젭바운드|오젬픽|에페|투약|주사/,MOVED=/걸었|걷기|산책|달렸|달리기|뛰었|러닝|필라테스|요가|헬스|자전거|운동/;
 // 말에서 체중, 운동, 약을 골라낸다. 묻는 말이나 안 했다는 말은 적지 않는다.
